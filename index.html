@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eff5f8">
-<link rel="icon" href="data:,">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./fox-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./fox-touch.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="大明小游戏">
 <title>大明小游戏</title>
 <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 :root{--ink:#20466c;--u:min(1vh,1.23vw,12px);--u:min(1dvh,1.23vw,12px);--nav:clamp(45px,6.5vh,68px);--shadow:0 5px 0 #c4eafb,0 8px 0 #278cc138,0 10px 16px #2253961c}
@@ -184,12 +189,113 @@ h3{text-align:left;font-size:clamp(15px,2.3vh,20px);margin:2vh 0 1.25vh}
 .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5%;margin-bottom:7px;font-size:14px;color:#5a7d96;font-weight:500}
 .legend span{background:#f1f7fa;padding:3px;border-radius:8px}
 
+#app-tools{position:fixed;bottom:max(2.5dvh,env(safe-area-inset-bottom));left:0;right:0;display:flex;align-items:center;justify-content:center;gap:14px;color:#476a80;font-size:14px;font-weight:500}
+#install-button{display:flex;gap:9px;align-items:center;padding:6px 14px 6px 7px;min-height:44px;border-radius:24px;background:white;box-shadow:0 3px #d4e5ec;color:#315777;font-weight:700}
+#install-button svg{width:18px;height:18px;color:#1578bc}
+#install-button img{border-radius:50%}
+#offline-state:empty{display:none}
+#offline-state.ready{color:#187350}
+#install-help{max-width:430px;padding:28px}
+#install-help img{border-radius:25%}
+#install-help h2{font-size:25px;margin-top:12px}
+#install-help p{font-size:16px;line-height:1.7;font-weight:500;white-space:pre-line}
+#install-help #offline-note{color:#45677d;font-size:14px}
+#install-help button{font-size:16px;border-radius:28px;background:#eaf3fb;min-height:44px;padding:10px 22px}
+#install-help #prompt-install{background:#187bce;color:#fff}
+@media (display-mode:standalone),(display-mode:fullscreen),(display-mode:minimal-ui){#app-tools{display:none}}
+@media(max-height:400px){#app-tools{bottom:4px}#install-help{padding:14px}#install-help img{display:none}}
+
 </style>
 </head>
 <body>
 <div id="home" hidden>
  <h1><button id="greet">大明，玩什么？<span></span></button></h1>
  <div id="games"></div>
+<div id="app-tools">
+  <button id="install-button" type="button" aria-haspopup="dialog">
+    <img src="./fox-192.png" alt="" width="30" height="30">
+    添加到桌面
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+  </button>
+  <span id="offline-state" role="status"></span>
+</div>
+<dialog id="install-help" aria-labelledby="install-title">
+  <img src="./fox-192.png" alt="" width="76" height="76">
+  <h2 id="install-title">把小狐狸带到桌面</h2>
+  <p id="install-steps"></p>
+  <p id="offline-note"></p>
+  <div class="row">
+    <button id="leave-help" type="button">关闭</button>
+    <button id="prompt-install" type="button" hidden>安装游戏</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const tools = byId('app-tools'), help = byId('install-help');
+  const state = byId('offline-state'), note = byId('offline-note');
+  const install = byId('prompt-install'), steps = byId('install-steps');
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instructions = ios ? '在 Safari 中轻点「分享」，选择「添加到主屏幕」。'
+    : /Android/.test(navigator.userAgent)
+    ? '小米浏览器：菜单 → 工具箱 → 添加到桌面。\nChrome：点右上角 ⋮，选择「安装应用」或「添加到主屏幕」。'
+    : '打开浏览器菜单，选择「安装大明小游戏」或「创建快捷方式」。';
+  let prompt;
+  function showSteps(){
+    install.hidden = !prompt;
+    steps.textContent = prompt ? '点下方「安装游戏」，再按设备提示确认。' : instructions;
+  }
+  async function ask(){
+    if (!prompt) return;
+    const event = prompt;
+    prompt = null;
+    showSteps();
+    try {
+      const choice = await event.prompt();
+      if ((choice || await event.userChoice).outcome === 'accepted') {
+        tools.hidden = true;
+        help.close();
+      }
+    } catch { if (!help.open) help.showModal(); }
+  }
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    prompt = event;
+    showSteps();
+  });
+  window.addEventListener('appinstalled', () => {
+    prompt = null;
+    tools.hidden = true;
+    help.close();
+  });
+  if (navigator.standalone) tools.hidden = true;
+  byId('install-button').onclick = () => {
+    if (prompt) return ask();
+    showSteps();
+    help.showModal();
+  };
+  install.onclick = ask;
+  byId('leave-help').onclick = () => help.close();
+
+  const unavailable = () => {
+    state.textContent = '需联网';
+    note.textContent = '还没存好离线游戏。请联网刷新，或用最新的 Chrome 打开。';
+  };
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return unavailable();
+  state.textContent = '正在准备离线游戏';
+  note.textContent = '等首页显示「可离线玩」后，再断开网络。';
+  navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'})
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      state.textContent = '可离线玩';
+      state.className = 'ready';
+      note.textContent = '游戏和语音已存好。进度保存在这台设备的当前浏览器中。';
+    }).catch(unavailable);
+})();
+
+</script>
 </div>
 <div id="play" hidden>
 <header>
