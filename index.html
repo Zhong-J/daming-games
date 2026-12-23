@@ -412,6 +412,16 @@ h3{text-align:left;font-size:clamp(15px,2.3vh,20px);margin:2vh 0 1.25vh}
 .report-top,.report-title,.report-period,.highlights,.report-caption{display:flex;align-items:center;justify-content:space-between}
 .report-top{font-size:14px;color:#59717a}
 #report-exit{color:#086e61;padding:10px 0;font-weight:750;border-radius:0;font-size:17px}
+#erase-history{color:#a84335;min-height:44px;font-size:14px;border-radius:9px;padding:0 5px}
+.erase-panel{width:min(90vw,436px);text-align:left;padding:26px;color:#173e42;border-radius:24px;font-weight:500}
+.erase-panel h2{font-size:23px}
+.erase-panel p{font-size:15px;line-height:1.65;margin:12px 0}
+.erase-panel label{background:#f7f3eb;border-radius:13px;display:flex;align-items:center;gap:10px;padding:14px 11px;font-weight:700;font-size:15px;cursor:pointer}
+.erase-panel input{accent-color:#ad3727;flex:none;width:21px;height:21px;margin:0}
+#erase-note{font-size:14px;color:#586d70}
+.erase-panel .row{justify-content:space-between;margin:20px 0 0}
+.erase-panel button{min-height:46px;padding:0 16px;border-radius:14px;background:#e7efec;font-size:16px;font-weight:700}
+#erase-confirm{background:#a6332b;color:white}
 .report-title{margin:20px 0 24px;gap:10px;flex-wrap:wrap}
 .report-title h1{font-size:clamp(28px,4.4vw,42px);line-height:1.25;margin:0;letter-spacing:.02em}
 .report-period{background:#dfe9e4;border-radius:22px;padding:4px}
@@ -1561,7 +1571,7 @@ let muted=false;
 try{muted=localStorage.getItem('daming.quiet')==='1'}catch{}
 function loadGame(type){
  mode=type;game=games[type];
- key=type==='find'?'mingming.find.v1':'daming.'+type+'.v1';
+ key=progressKey(type);
  const saved=progressOf(type);
  collected=new Set((Array.isArray(saved.stars)?saved.stars:[]).filter(i=>Number.isInteger(i)&&game.data[i]));
  level=game.data[saved.level]?Number(saved.level):0;
@@ -1650,11 +1660,12 @@ function finish(delay){
 
 // Observations are device-local. Do not invent play events for stars earned before this update.
 const ledgerKey='daming.playlog.v1',logLimit=2000;
+const progressKey=id=>id==='find'?'mingming.find.v1':'daming.'+id+'.v1';
 let draft=null,volatileRows=[],storageFailed=false;
 const sumField=(list,k)=>list.reduce((n,x)=>n+x[k],0);
 function progressOf(id){
  try{
-   return JSON.parse(localStorage.getItem(id==='find'?'mingming.find.v1':'daming.'+id+'.v1'))||{};
+   return JSON.parse(localStorage.getItem(progressKey(id)))||{};
  }catch{return {}}
 }
 function loadRows(){
@@ -1760,6 +1771,44 @@ function progressCount(id){
  const saved=progressOf(id);
  return new Set((Array.isArray(saved.stars)?saved.stars:[]).filter(i=>Number.isInteger(i)&&games[id].data[i])).size;
 }
+// Never clear the whole origin: other Pages applications can share this host.
+function clearHistory(resetProgress){
+ draft=null;
+ volatileRows=[];
+ localStorage.removeItem(ledgerKey);
+ if(resetProgress){
+   for(const id of Object.keys(games))localStorage.removeItem(progressKey(id));
+   collected=new Set();level=0;
+ }
+ storageFailed=false;
+}
+window.addEventListener('storage',event=>{
+ if(event.newValue!==null)return;
+ if(event.key===ledgerKey){draft=null;volatileRows=[]}
+ else if(!Object.keys(games).some(id=>progressKey(id)===event.key))return;
+ if(!$('report').hidden)showReport();
+ else if(event.key===key){draft=null;home()}
+});
+function askClear(after){
+ panel.className='erase-panel';
+ panel.innerHTML='<h2 id="erase-title">清空历史记录？</h2>'+
+   '<p>将删除这台设备上四个游戏的全部答题、提示和用时记录，不限当前日期范围。清除后无法恢复。</p>'+
+   '<label><input type="checkbox" id="erase-stars">同时清空星星和关卡进度</label>'+
+   '<p id="erase-note" role="status">默认保留已收集的星星和关卡进度。</p>'+
+   '<div class="row"><button id="erase-cancel" autofocus>取消</button><button id="erase-confirm">确认清空记录</button></div>';
+ const reset=$('erase-stars'),yes=$('erase-confirm');
+ reset.onchange=()=>{
+   $('erase-note').textContent=reset.checked?'四个游戏都会从第 1 关重新开始。':'保留已收集的星星和关卡进度。';
+   yes.textContent=reset.checked?'确认全部清空':'确认清空记录';
+ };
+ $('erase-cancel').onclick=()=>panel.close();
+ yes.onclick=()=>{
+   try{clearHistory(reset.checked)}
+   catch{$('erase-note').textContent='未能完整清除，请检查设备的本地存储权限。';return}
+   panel.close();after(reset.checked);
+ };
+ panel.showModal();
+}
 function showReport(){
  cancelRound();
  $('home').hidden=true;
@@ -1768,7 +1817,7 @@ function showReport(){
  const el=$('report');
  el.hidden=false;
  document.title='大明 · 家长视图';
- let range=7,detail=null;
+ let range=7,detail=null,notice='';
  function draw(){
    const start=new Date();
    start.setHours(0,0,0,0);start.setDate(start.getDate()-range+1);
@@ -1790,7 +1839,7 @@ function showReport(){
        '<span class="expander" aria-hidden="true">'+(detail===id?'−':'+')+'</span></button>'+
        (detail===id?reportDetails(id,rec):'');
    }).join('');
-   el.innerHTML='<div class="paper"><div class="report-top"><button id="report-exit">‹ 游戏首页</button><span>家长视图 · 仅保存在本机</span></div>'+
+   el.innerHTML='<div class="paper"><div class="report-top"><button id="report-exit">‹ 游戏首页</button><span>仅保存在本机</span><button id="erase-history">清空历史记录</button></div>'+
      '<div class="report-title"><h1>明明的游戏记录</h1>'+select+'</div>'+
      (storageFailed?'<p class="local-warning">当前设备未能保存记录，本次关闭后可能丢失。</p>':'')+
      '<div class="highlights"><span><small>累计星星</small><b>'+allStars+'<em> / '+gamesCount+'</em></b></span>'+
@@ -1798,13 +1847,17 @@ function showReport(){
      '<span><small>通关次数</small><b>'+total.done+'<em> 次</em></b></span>'+
      '<span><small>平均通关用时</small><b>'+fmtTime(total.avg)+'</b></span></div>'+
      '<h2 class="report-caption">四个游戏 <small>点开一行，看具体玩法与关卡</small></h2>'+
-     (!events.length?'<p class="report-empty">'+(all.length?'这段时间还没有新记录，试试更长的时间范围。':'以前获得的星星仍在。答题和用时从这次升级开始记录。')+'</p>':'')+
+     (!events.length?'<p class="report-empty" role="status">'+(notice||(all.length?'这段时间还没有新记录，试试更长的时间范围。':allStars?'已保留星星和进度，暂无答题记录。':'还没有答题记录，玩一局后就能看到。'))+'</p>':'')+
      '<div class="report-table"><div class="report-columns"><span>游戏 · 累计进度</span><span>通关</span><span>正确率</span><span>平均用时</span><span>提示</span><span>近期变化</span></div>'+rows+'</div>'+
      '<details class="definitions"><summary>这些数字怎么算？</summary>'+
      '<p>星星按不同关卡累计。其余统计按所选日期，包含今天。正确率是答对的有效操作数除以总作答数，也包括未通关的尝试。点错、放错、缺货时点送货各算一次；取消拖动、普通撤回、重听题目不算答错。「再看一次」也计作提示。</p>'+
      '<p>用时只统计完成的轮次，打开选关和切到后台时暂停。近期变化比较本游戏最近五次和此前五次通关的正确率；关卡难度不同，适合一起回顾，不用于能力评级。</p>'+
      '<p>详细记录保留最近 '+logLimit+' 次尝试，星星单独保存。网页版与安装包各自记录，不联网同步。</p></details></div>';
    $('report-exit').onclick=home;
+   $('erase-history').onclick=()=>askClear(reset=>{
+     notice=reset?'已清空历史记录、星星和关卡进度。':'已清空历史记录，星星和关卡进度已保留。';
+     detail=null;draw();el.scrollTop=0;
+   });
    for(const b of el.querySelectorAll('[data-days]'))b.onclick=()=>{
      range=+b.dataset.days;draw();
    };
@@ -1966,7 +2019,7 @@ function showMap(stage){
  panel.scrollTop=0;
 }
 function closeMap(){panel.close();if(won)victory(false);else resumeObservation()}
-panel.oncancel=e=>{e.preventDefault();if(panel.classList.contains('chooser'))closeMap()};
+panel.oncancel=e=>{e.preventDefault();if(panel.classList.contains('chooser'))closeMap();else if(panel.classList.contains('erase-panel'))panel.close()};
 $('map').onclick=showMap;
 function victory(celebrate=true){
  const all=collected.size===game.data.length,last=level===game.data.length-1;
