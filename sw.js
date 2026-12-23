@@ -1,7 +1,7 @@
 // This worker is scoped to the game, not other projects on the same Pages host.
 const base = self.registration.scope;
 const prefix = 'daming-games:' + base + ':';
-const current = prefix + 'f3725e043a3e34543d76';
+const current = prefix + '1de008b24fc0005389f4';
 const urls = ["./", "manifest.webmanifest", "fox-touch.png", "fox-192.png", "fox-512.png", "fox-maskable.png"].map(file => new URL(file, base).href);
 
 self.addEventListener('install', event => {

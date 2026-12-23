@@ -3,7 +3,7 @@
   "name": "大明小游戏",
   "short_name": "大明小游戏",
   "lang": "zh-CN",
-  "description": "找一找三阶段 72 关，还有谁不见了、排排队。共 108 关，普通话语音，可离线玩。",
+  "description": "找一找、谁不见了、排排队、小超市，共 140 关。有普通话语音和本机家长视图，可离线玩。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
